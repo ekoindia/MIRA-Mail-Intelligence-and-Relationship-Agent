@@ -15,10 +15,11 @@ module automates step 2's mechanics (now a real send, not a draft) and step
 3's bookkeeping (always ran unconditionally, draft-only phase or not).
 
 Recipients were not guessed — they were read off 15 real past forwards
-fetched from Gmail, which were unanimous:
-    To: Priyanshu Kumar <priyanshu.kumar@ekosupport.in>   15/15
-    Cc: panditanil06 <panditanil06@gmail.com>             15/15
-(and 75 of 76 forwards in the whole Sent folder went to that same To.)
+fetched from Gmail, which were unanimous (15/15 for both the To approver
+and the Cc), and 75 of 76 forwards in the whole Sent folder went to that
+same To. The addresses themselves live only in the environment
+(LIMIT_FORWARD_TO / LIMIT_FORWARD_CC), never in code; with LIMIT_FORWARD_TO
+unset, nothing is forwarded at all.
 
 The one thing standing between this and a real mistake is
 _is_from_forward_target: since this now sends without a human in the loop,
@@ -42,9 +43,10 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Overridable, but defaulted to the empirically-verified recipients above.
-FORWARD_TO = os.getenv("LIMIT_FORWARD_TO", "priyanshu.kumar@ekosupport.in").strip().lower()
-FORWARD_CC = os.getenv("LIMIT_FORWARD_CC", "panditanil06@gmail.com").strip().lower()
+# Set in .env only — no default, so a missing value turns forwarding off
+# rather than sending to a hardcoded address (see create_forward_sends).
+FORWARD_TO = os.getenv("LIMIT_FORWARD_TO", "").strip().lower()
+FORWARD_CC = os.getenv("LIMIT_FORWARD_CC", "").strip().lower()
 
 REQUEST_INTENT = "Limit Approval Request"
 APPROVED_INTENT = "Limit Approval — Approved (close ticket)"
@@ -80,7 +82,8 @@ def _is_from_forward_target(sender: str | None) -> bool:
     Priyanshu would create a loop. So rather than trusting the classifier,
     refuse outright to forward anything that came from the forward target.
     """
-    return FORWARD_TO in (_sender_email(sender) or "").lower()
+    # An empty FORWARD_TO would make `"" in sender` true for everyone.
+    return bool(FORWARD_TO) and FORWARD_TO in (_sender_email(sender) or "").lower()
 
 
 def _build_forward_body(row: IncomingEmail) -> str:
@@ -111,6 +114,11 @@ def create_forward_sends(max_items: int = 25, since=None) -> dict:
     so a batch doesn't read as an automated burst to Gmail's abuse detection.
     """
     summary = {"candidates": 0, "sent": 0, "skipped_from_target": 0, "errors": 0}
+
+    if not FORWARD_TO:
+        logger.error("LIMIT_FORWARD_TO is not set in .env — limit-approval forwarding is skipped.")
+        summary["not_configured"] = 1
+        return summary
 
     with get_db() as db:
         q = (
