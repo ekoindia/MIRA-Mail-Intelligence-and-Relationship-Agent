@@ -51,6 +51,17 @@ def ping():
     return {"service": "mira", "role": "mail-layer", "ok": True}
 
 
+@router.get("/stats/weekly", dependencies=[Depends(require_agent)])
+def stats_weekly(days: int = Query(7, ge=1, le=31)):
+    """Aggregate sending figures for the last `days` days (default 7), for
+    Kiosk KAI and other report agents. Counts only — no recipient names,
+    addresses or mail text. Read-only."""
+    from services.mira_stats_service import weekly_stats
+
+    with get_db() as db:
+        return weekly_stats(db, days)
+
+
 # --------------------------------------------------------------------------
 # Incoming — read-only
 # --------------------------------------------------------------------------
