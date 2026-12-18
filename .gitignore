@@ -3,7 +3,9 @@ venv/
 __pycache__/
 *.pyc
 .env
-.claude/
+# Claude Code local state stays out of git; the shared operating skills are tracked.
+**/.claude/*
+!/.claude/skills/
 node_modules/
 
 # Databases (defense in depth — also covered by app5/.gitignore)
