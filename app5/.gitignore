@@ -30,3 +30,6 @@ weekly_body.json
 weekly_rendered.html
 monthly_body.json
 monthly_rendered.html
+
+# Gmail OAuth tokens and their backups (any name) are credentials
+data/gmail_token*.json
