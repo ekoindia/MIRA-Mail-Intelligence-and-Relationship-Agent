@@ -50,7 +50,9 @@ This is an internal report-automation platform for Eko Bharat Ventures' SBI Kios
 **Automation scope**: three independent autosend cycles exist, each its own `AppSetting` toggle (`services/automation_settings_service.py`):
 - **Daily** (`services/autosend_service.py::check_and_run_daily_autosend`) — `autosend_enabled`, currently **ON**. Polls every minute, fetches at a configured time, rechecks hourly until fresh, then drafts/sends.
 - **SBI Kiosk Growth Report** (`services/autosend_service.py::check_and_run_sbi_kiosk_growth_autosend`) — separate isolated "Internal" OrgLevel, dual freshness gate (Calling Sheet + Circle Dashboard), currently **ON**, sends daily alongside the Daily cycle.
-- **Weekly** (`services/weekly_autosend_service.py::check_and_run_weekly_autosend`) — `weekly_autosend_enabled`, currently **OFF**. The mechanism exists and is scheduled (see Scheduler jobs below), but stays off until explicitly turned on — the last real weekly send was **2026-08-31**, so whenever it's next enabled, the first run's growth comparison will span that whole gap, not a normal single week (see Weekly growth comparison section).
+- **Weekly** (`services/weekly_autosend_service.py::check_and_run_weekly_autosend`) — `weekly_autosend_enabled`, currently **ON** (confirmed on the server on 2026-12-21 through `/api/agent/stats/weekly`: 34 weekly emails delivered in the 7 days before). Runs on Mondays only and **really sends** to every level, RBO included (`bypass_rbo_safety_net=True`), for reports whose `delivery_mode` is `send`. The toggle has no UI button (see Scheduler jobs below).
+
+Toggle state on the live server as of 2026-12-21 (from the stats endpoint): `autosend_enabled` on, `weekly_autosend_enabled` on, `incoming_sync_enabled` on, `incoming_ack_drafts_enabled` on, `limit_forward_drafts_enabled` on; send time 11:00. Re-check with the stats endpoint rather than trusting this line.
 
 Monthly has no autosend cycle at all — always a manual trigger from the Scheduler page. Draft-vs-send is controlled per report (`ReportMaster.delivery_mode`).
 
@@ -64,7 +66,7 @@ The **force-draft override differs by path**, and the difference is deliberate: 
 
 ## Weekly growth comparison
 
-**Cadence**: the weekly report goes out **every Monday**, draft-only, comparing each recipient against their own numbers from the previous week. Column data always comes from the **live Calling Sheet**, re-fetched at run time; the snapshot is only ever the comparison baseline, never the source of the current week's figures.
+**Cadence**: the weekly report goes out **every Monday**, comparing each recipient against their own numbers from the previous week. The Monday autosend path really sends (RBO included); only the manual Scheduler-page path still forces RBO/AO to draft. Column data always comes from the **live Calling Sheet**, re-fetched at run time; the snapshot is only ever the comparison baseline, never the source of the current week's figures.
 
 **Snapshot infrastructure** (`database/snapshot_models.py` + `services/snapshot_service.py`) captures the *actual drafted* email content per recipient (`EmailLog.context_override_json`), not a fresh re-fetch of the live sheet, since the sheet may have already changed by the time a comparison is needed. `save_drafted_report_snapshot` is called from `combined_digest_service` after `run_distribution_job`, wrapped in try/except so a snapshot failure can never fail the report itself.
 
@@ -100,13 +102,13 @@ Every metric card in a sent email (PMJDY/APY/PMSBY/PMJJBY, Loan Lead, Inactive C
 
 ## Agent API (`api/routers/agent.py`)
 
-Report agents and Kiosk KAI use MIRA through `/api/agent/*`, authenticated by the `X-Agent-Token` header against `AGENT_SERVICE_TOKEN` (unset = the whole surface returns 503). Agents can read incoming mail and attachments, read the CSP → RM map, and hand back files for MIRA to mail; they never get a Gmail id and cannot send directly. `GET /api/agent/stats/weekly?days=N` (1–31, default 7, `services/mira_stats_service.py`) returns **aggregate counts only** for KAI: jobs and emails delivered/drafted/failed by frequency, level and day (`sent_via` `gmail` = delivered, `gmail_draft` = drafted), open and detail-page rates, automation toggles, sheet freshness, weekly baseline state, open suggestions and reply-learning outcomes. It is read-only (no sheet fetch, no Gmail call, no writes) and must never return recipient names, addresses, tokens or mail text.
+Report agents and Kiosk KAI use MIRA through `/api/agent/*`, authenticated by the `X-Agent-Token` header. Two tokens exist: `AGENT_SERVICE_TOKEN` opens the whole surface (unset = every route returns 503; it was unset on the server until 2026-12-21, so the surface was off until then), and `STATS_API_TOKEN` opens **only** `stats/weekly` (`require_stats_reader`, constant-time compare). Give Kiosk KAI the stats token, never the full one: the full token can read incoming mail and attachments. Agents can read incoming mail and attachments, read the CSP → RM map, and hand back files for MIRA to mail; they never get a Gmail id and cannot send directly. `GET /api/agent/stats/weekly?days=N` (1–31, default 7, `services/mira_stats_service.py`) returns **aggregate counts only** for KAI: jobs and emails delivered/drafted/failed by frequency, level and day (`sent_via` `gmail` = delivered, `gmail_draft` = drafted), open and detail-page rates, automation toggles, sheet freshness, weekly baseline state, open suggestions and reply-learning outcomes. It is read-only (no sheet fetch, no Gmail call, no writes) and must never return recipient names, addresses, tokens or mail text.
 
 Operating skills for teammates live in `.claude/skills/` (`mira-email-sending`, `mira-reply-learning`) and are tracked in git (the rest of `.claude/` is ignored).
 
 ## Incoming mail subsystem
 
-A second, largely independent pipeline reads the connected account's **inbox** (the report pipeline above only writes outbound mail). Frontend is `web/src/pages/Incoming.tsx`; API is `api/routers/incoming.py`; the `incoming_sync_poller` scheduler job is toggle-gated and off by default.
+A second, largely independent pipeline reads the connected account's **inbox** (the report pipeline above only writes outbound mail). Frontend is `web/src/pages/Incoming.tsx`; API is `api/routers/incoming.py`; the `incoming_sync_poller` scheduler job is toggle-gated and off by default (on in production as of 2026-12-21).
 
 **Triage classification** (`services/incoming_service.py`): `TRIAGE_RULES` is an **ordered, first-match-wins** keyword list producing a tier (task/info/noise/other) and an intent. Two hard-won rules govern edits to it:
 - Match against the **subject plus only the first ~600 chars of body** (`_TRIAGE_BODY_CHARS`). Quoted reply chains below that point cause false matches.
@@ -185,5 +187,5 @@ On 2026-11-04 the Daily autosend re-sent the same reports every ~4 minutes for a
 
 - **A recipient's card can 404 "link no longer valid" within the first few minutes of a send** — root cause is the long-held single-transaction batch send described under Scheduler jobs above. Diagnosed, not yet fixed; a real occurrence was confirmed to resolve itself once that day's batch job fully committed.
 - **One recipient address bounced permanently**: `mgrfi.nashikrural@sbi.co.in` (RBO 2, Nashik) — SBI's mail server reports "Recipient Unknown." Needs a corrected address from the business side; the app can't route around a wrong address on its own, and resending to the same address will just bounce again.
-- **Weekly autosend is off, pending explicit go-ahead** — last real weekly send was 2026-08-31. When it's turned on, expect the first growth comparison to span that whole gap (see Automation scope above), not a normal single week.
+- **Weekly autosend is on** (as of 2026-12-21) and sends for real every Monday; see Automation scope above.
 - Something **external to MIRA's own code** has been observed trashing-and-permanently-deleting some "Daily Progress Report" Sent-folder emails from the connected mailbox shortly after send (confirmed via DB/audit-log cross-check that they were genuinely sent) — a full codebase grep found zero trash/delete calls anywhere in this app. Likely a Gmail filter or third-party OAuth grant on the account; not something fixable from inside this codebase.

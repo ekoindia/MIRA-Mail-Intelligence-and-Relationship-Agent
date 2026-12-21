@@ -13,6 +13,7 @@ rather than opening it.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 from datetime import datetime
 from pathlib import Path
@@ -51,11 +52,28 @@ def ping():
     return {"service": "mira", "role": "mail-layer", "ok": True}
 
 
-@router.get("/stats/weekly", dependencies=[Depends(require_agent)])
+def require_stats_reader(x_agent_token: str | None = Header(default=None)):
+    """Accepts STATS_API_TOKEN (stats only, for Kiosk KAI) or the full
+    AGENT_SERVICE_TOKEN. STATS_API_TOKEN is checked nowhere else, so it can
+    never open the mailbox endpoints. Empty tokens never match."""
+    accepted = [t for t in (settings.stats_api_token, settings.agent_service_token) if t]
+    if not accepted:
+        raise HTTPException(
+            status_code=503,
+            detail="Stats API is disabled — set STATS_API_TOKEN in MIRA's environment to enable it.",
+        )
+    supplied = x_agent_token or ""
+    if not any(hmac.compare_digest(supplied, t) for t in accepted):
+        raise HTTPException(status_code=401, detail="Invalid or missing token.")
+    return True
+
+
+@router.get("/stats/weekly", dependencies=[Depends(require_stats_reader)])
 def stats_weekly(days: int = Query(7, ge=1, le=31)):
     """Aggregate sending figures for the last `days` days (default 7), for
     Kiosk KAI and other report agents. Counts only — no recipient names,
-    addresses or mail text. Read-only."""
+    addresses or mail text. Read-only. Opened by STATS_API_TOKEN or
+    AGENT_SERVICE_TOKEN."""
     from services.mira_stats_service import weekly_stats
 
     with get_db() as db:

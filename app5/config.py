@@ -111,6 +111,10 @@ class Settings:
     # agent surface refuses every request. A blank secret must never turn
     # into an unauthenticated door onto the mailbox.
     agent_service_token: str = os.getenv("AGENT_SERVICE_TOKEN", "")
+    # A second, narrower token that opens ONLY GET /api/agent/stats/weekly
+    # (aggregate counts), for Kiosk KAI. It grants nothing else on the agent
+    # surface. Empty = disabled, same rule as above.
+    stats_api_token: str = os.getenv("STATS_API_TOKEN", "")
 
     # Default admin bootstrap
     default_admin_username: str = os.getenv("DEFAULT_ADMIN_USERNAME", "admin")

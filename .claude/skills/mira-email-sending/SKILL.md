@@ -337,7 +337,7 @@ card marked "resolved" by auto-check, with the time it was checked
 | `PATCH /api/reports/delivery-mode` | Draft/send mode for reports |
 | `GET /api/logs/delivery` | Delivery log |
 | `GET /api/logs/audit` | Audit log |
-| `GET /api/agent/stats/weekly?days=7` | Aggregate figures for Kiosk KAI and other agents (header `X-Agent-Token`, 1–31 days): jobs, delivered / drafted / failed by frequency, level and day, open rate, toggles, sheet freshness, weekly baseline, open suggestions, reply-learning outcomes. Counts only, no names, addresses or mail text. |
+| `GET /api/agent/stats/weekly?days=7` | Aggregate figures for Kiosk KAI and other agents (header `X-Agent-Token` with `STATS_API_TOKEN`, which opens only this route, or the full `AGENT_SERVICE_TOKEN`; 1–31 days): automatic and manual jobs, delivered / drafted / failed by frequency, level and day, open rate, toggles, sheet freshness, weekly baseline, open suggestions, reply-learning outcomes. Counts only, no names, addresses or mail text. |
 
 **Pages:** Dashboard, Scheduler, Reports, Templates, Delivery Logs, Suggestions, Audit Logs, Settings.
 
