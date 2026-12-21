@@ -311,7 +311,7 @@ card marked "resolved" by auto-check, with the time it was checked
    ```bash
    git push origin main && git push server-origin main
    ```
-3. On the server: `git pull`, then `sudo systemctl restart mira-backend`. Frontend-only changes need `npm run build` in `web/` and no restart.
+3. On the server, as root: `cd /home/prachi/MIRA_Email_Automation && git -c safe.directory=/home/prachi/MIRA_Email_Automation pull`, then `systemctl restart mira-backend`. A plain `git pull` fails with "dubious ownership" because the clone's files have mixed owners. Frontend-only changes need `npm run build` in `web/` and no restart.
 4. Run the health check.
 5. Remember: `app5/.env` and `app5/data/app.db` (templates, report config, send history) are not in git. Changes to them exist only on the server.
 
