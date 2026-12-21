@@ -27,6 +27,12 @@ MAX_DAYS = 31
 _DELIVERED = "gmail"
 _DRAFTED = "gmail_draft"
 
+# The Daily, SBI Kiosk and Weekly autosend cycles create their jobs as this
+# system user (autosend_service._SYSTEM_USER / weekly_autosend_service) with
+# is_scheduled_run=False; is_scheduled_run marks only the saved-schedule and
+# auto-distribution pollers. A job is automatic if either is true.
+_AUTOSEND_USER_ID = 2
+
 
 def _local_offset() -> timedelta:
     """Server local time minus UTC, rounded to the minute (IST: +5:30)."""
@@ -63,6 +69,7 @@ def weekly_stats(db, days: int = 7) -> dict:
             EmailLog.status, EmailLog.sent_via, EmailLog.recipient_type,
             EmailLog.open_count, EmailLog.detail_open_count,
             DistributionJob.id, DistributionJob.created_at, DistributionJob.is_scheduled_run,
+            DistributionJob.created_by,
             ReportMaster.frequency,
         )
         .join(DistributionJob, DistributionJob.id == EmailLog.job_id)
@@ -79,10 +86,11 @@ def weekly_stats(db, days: int = 7) -> dict:
     by_frequency: dict[str, dict] = defaultdict(_bucket)
     by_level: dict[str, dict] = defaultdict(_bucket)
     by_day: dict[str, dict] = defaultdict(_bucket)
-    jobs, scheduled_jobs = set(), set()
+    jobs, automatic_jobs = set(), set()
     opened = detail_opened = 0
 
-    for status, sent_via, level, open_count, detail_count, job_id, created_at, scheduled, frequency in rows:
+    for (status, sent_via, level, open_count, detail_count, job_id, created_at, scheduled,
+         created_by, frequency) in rows:
         day = (created_at + offset).date().isoformat()
         if status == EmailStatus.SENT and sent_via == _DELIVERED:
             key = "delivered"
@@ -98,8 +106,8 @@ def weekly_stats(db, days: int = 7) -> dict:
             bucket["emails"] += 1
             bucket[key] += 1
         jobs.add(job_id)
-        if scheduled:
-            scheduled_jobs.add(job_id)
+        if scheduled or created_by == _AUTOSEND_USER_ID:
+            automatic_jobs.add(job_id)
 
     # ---- Weekly cycle and its growth baseline
     latest_snapshot = (
@@ -129,8 +137,8 @@ def weekly_stats(db, days: int = 7) -> dict:
         },
         "sending": {
             "jobs": len(jobs),
-            "scheduled_jobs": len(scheduled_jobs),
-            "manual_jobs": len(jobs) - len(scheduled_jobs),
+            "automatic_jobs": len(automatic_jobs),
+            "manual_jobs": len(jobs) - len(automatic_jobs),
             "totals": totals,
             "by_frequency": dict(by_frequency),
             "by_level": dict(by_level),
