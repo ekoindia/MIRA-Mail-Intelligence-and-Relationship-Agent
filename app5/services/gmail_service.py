@@ -551,7 +551,19 @@ def get_default_signature(service) -> str:
     General > Signature), fetched via the Send-As settings API. Returns ""
     if unavailable (missing scope, no signature configured, API error) —
     callers should treat that as "no signature to append", not an error.
+
+    MAIL_SIGNATURE in .env overrides it: when set, that fixed sign-off is
+    returned for every caller (report sends, acknowledgement drafts, agent
+    mail, and the reply-learning comparison) and Gmail is not asked.
     """
+    from config import settings
+
+    if settings.mail_signature:
+        import html as _html
+
+        lines = "<br>".join(_html.escape(line.strip()) for line in settings.mail_signature.splitlines())
+        return f'<div style="margin-top:16px;">{lines}</div>'
+
     try:
         resp = service.users().settings().sendAs().list(userId=GMAIL_USER_ID).execute()
     except Exception as exc:  # noqa: BLE001

@@ -71,6 +71,12 @@ class Settings:
     smtp_username: str = os.getenv("SMTP_USERNAME", "")
     smtp_password: str = os.getenv("SMTP_PASSWORD", "")
     smtp_from_name: str = os.getenv("SMTP_FROM_NAME", "Report Distribution System")
+    # Fixed sign-off for every mail MIRA sends or drafts. When set, it is used
+    # INSTEAD of the connected Gmail account's own signature (see
+    # gmail_service.get_default_signature). Lines are separated by \n, e.g.
+    # MAIL_SIGNATURE="Thanks & Regards,\nKavya Shukla". Empty = use the
+    # account's Gmail signature, as before.
+    mail_signature: str = os.getenv("MAIL_SIGNATURE", "").replace("\\n", "\n").strip()
 
     # Uploads
     max_upload_size_mb: int = _int("MAX_UPLOAD_SIZE_MB", 25)

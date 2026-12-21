@@ -320,7 +320,7 @@ card marked "resolved" by auto-check, with the time it was checked
 ## 9. Reference
 
 **Environment variables that affect sending** (names only):
-`PUBLIC_BASE_URL`, `AUTOSEND_FETCH_TIME`, `AUTOSEND_SEND_TIME`, `AUTOSEND_RECHECK_MINUTES`, `EMAIL_BATCH_SIZE`, `EMAIL_PACE_MIN_SECONDS`, `EMAIL_PACE_MAX_SECONDS`, `DEFAULT_MAX_RETRIES`, `RETRY_BACKOFF_SECONDS`, `GMAIL_CREDENTIALS_PATH`, `GMAIL_TOKEN_PATH`, `GMAIL_USER_ID`, `GMAIL_ACCOUNT_ALIASES`, `CALLING_SHEET_SPREADSHEET_ID`, `CIRCLE_DASHBOARD_URL`, `DB_ENGINE`, `SQLITE_PATH`.
+`PUBLIC_BASE_URL`, `MAIL_SIGNATURE` (fixed sign-off used instead of the Gmail account's signature), `AUTOSEND_FETCH_TIME`, `AUTOSEND_SEND_TIME`, `AUTOSEND_RECHECK_MINUTES`, `EMAIL_BATCH_SIZE`, `EMAIL_PACE_MIN_SECONDS`, `EMAIL_PACE_MAX_SECONDS`, `DEFAULT_MAX_RETRIES`, `RETRY_BACKOFF_SECONDS`, `GMAIL_CREDENTIALS_PATH`, `GMAIL_TOKEN_PATH`, `GMAIL_USER_ID`, `GMAIL_ACCOUNT_ALIASES`, `CALLING_SHEET_SPREADSHEET_ID`, `CIRCLE_DASHBOARD_URL`, `DB_ENGINE`, `SQLITE_PATH`.
 
 **Tables:** `report_masters`, `email_templates`, `distribution_jobs`, `email_logs`, `app_settings`, `weekly_report_snapshots`, `daily_loan_lead_snapshots`, `suggestions`, `audit_logs`.
 
