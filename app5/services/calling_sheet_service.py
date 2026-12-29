@@ -53,6 +53,62 @@ class CallingSheetError(Exception):
     pass
 
 
+# Header problems that _resolve_columns worked around on its last run (for
+# example a blank LHO header). Read by suggestion_service so a person is
+# asked to fix the sheet; empty when every column was found by its name.
+RESOLUTION_NOTES: list[str] = []
+
+# Names the LHO column has had, tried in order.
+_LHO_HEADER_NAMES = ("Circle (LHO)", "LHO", "Circle", "LHO Name", "Circle Name")
+
+
+def _col_letter(i: int) -> str:
+    s, n = "", i + 1
+    while n:
+        n, rem = divmod(n - 1, 26)
+        s = chr(65 + rem) + s
+    return s
+
+
+def _resolve_lho_column(header: "_HeaderIndex", data_rows: list[list[str]] | None) -> int:
+    """The LHO (circle) name column. By name first; if every known name is
+    missing, accept ONLY the column directly left of "LHO mail ID" when its
+    header is blank and its values look like LHO names (mostly filled, text,
+    a handful of distinct values). Anything else still fails loudly, so a
+    wrong column can never drive who gets which figures."""
+    for name in _LHO_HEADER_NAMES:
+        found = header.field_indices(field=name)
+        if found:
+            return found[0]
+
+    mail = header.field_indices(field="LHO mail ID")
+    if mail and data_rows:
+        idx = mail[0] - 1
+        if idx >= 0 and header.fields[idx] == "":
+            vals = [_norm(r[idx]) if idx < len(r) else "" for r in data_rows]
+            filled = [v for v in vals if v]
+            distinct = set(filled)
+            looks_like_lho = (
+                len(filled) >= 0.5 * len(vals)
+                and 0 < len(distinct) <= 30
+                and not any(v.replace(".", "").isdigit() for v in distinct)
+            )
+            if looks_like_lho:
+                RESOLUTION_NOTES.append(
+                    f"Column {_col_letter(idx)} has no header but holds the LHO names "
+                    f"({', '.join(sorted(distinct)[:5])}...); MIRA is using it as 'Circle (LHO)'. "
+                    f"Please type 'Circle (LHO)' in cell {_col_letter(idx)}2."
+                )
+                logger.warning("Calling Sheet: %s", RESOLUTION_NOTES[-1])
+                return idx
+
+    raise CallingSheetError(
+        "Calling Sheet column not found: Circle (LHO) (tried "
+        + ", ".join(repr(n) for n in _LHO_HEADER_NAMES)
+        + " and a blank-header column just left of 'LHO mail ID')"
+    )
+
+
 def _norm(text: str) -> str:
     """Collapse whitespace/newlines and strip — header cells contain both."""
     return " ".join((text or "").split())
@@ -158,7 +214,7 @@ class _HeaderIndex:
         return seen
 
 
-def _resolve_columns(header: _HeaderIndex) -> dict:
+def _resolve_columns(header: _HeaderIndex, data_rows: list[list[str]] | None = None) -> dict:
     """
     Resolve every column the aggregation layer needs, by name/pattern
     against the sheet's CURRENT header — never a hardcoded position. Runs
@@ -167,6 +223,7 @@ def _resolve_columns(header: _HeaderIndex) -> dict:
     "MTD Achievement July'26") are picked up automatically.
     """
     col: dict = {}
+    RESOLUTION_NOTES.clear()
 
     # CSP Code's header cell was live-edited on the sheet 2026-09-02 (caught
     # mid-edit at one point reading the stray "p"), settling on "CSP ID" —
@@ -187,7 +244,6 @@ def _resolve_columns(header: _HeaderIndex) -> dict:
         "branch_code": "Branch Code",
         "branch_name": "Branch Name",
         "rbo": "RBO",
-        "lho": "Circle (LHO)",
         "terminal_status": "Terminal Status",
         # DC's own name — was previously unresolved (only "Email ID DC" /
         # dc_email existed); added 2026-08-27 for the SBI Kiosk Growth
@@ -197,6 +253,9 @@ def _resolve_columns(header: _HeaderIndex) -> dict:
     }
     for key, field in identity.items():
         col[key] = header.one(field, field=field)
+    # The LHO header was renamed/blanked on the live sheet (2026-12-29); see
+    # _resolve_lho_column for the names tried and the guarded fallback.
+    col["lho"] = _resolve_lho_column(header, data_rows)
 
     # Newly-added per-level contact emails (may not exist on an older copy
     # of the sheet — resolved as optional so a missing column degrades
@@ -350,7 +409,7 @@ def load_calling_sheet(
 
     width = max(len(row) for row in values)
     header = _HeaderIndex(values[0], values[1], width)
-    resolved = _resolve_columns(header)
+    resolved = _resolve_columns(header, values[2:])
 
     data_rows = values[2:]
     data_rows = [row + [""] * (width - len(row)) for row in data_rows]

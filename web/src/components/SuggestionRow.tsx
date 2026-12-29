@@ -34,6 +34,7 @@ const STATUS_TONE: Record<string, "slate" | "green" | "red"> = {
 const REASON: Record<string, string> = {
   data_dup_csp: "The Calling Sheet check found one CSP ID on more than one row.",
   data_sheet_unreadable: "MIRA tried to read the Calling Sheet and couldn't.",
+  data_sheet_header_fallback: "MIRA read the Calling Sheet by working around a column with no header.",
   send_unrecorded: "Mail went out for a report today, but its run wasn't saved.",
   template_fk_null: "A digest has no email template linked, so it can't be drafted.",
   duplicate_draft_batch: "The same template was drafted more than once today.",

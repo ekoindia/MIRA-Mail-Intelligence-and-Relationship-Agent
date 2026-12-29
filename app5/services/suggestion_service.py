@@ -252,6 +252,23 @@ def _load_sheet_for_checks(db):
     except Exception:  # noqa: BLE001 — a network blip shouldn't raise a false alarm
         return None
     _auto_resolve(db, "data_sheet_unreadable", set(), "The Calling Sheet is readable again")
+
+    # Read fine, but only by working around a missing header: ask a person
+    # to fix the sheet before the workaround's guard stops matching.
+    from services import calling_sheet_service as css
+
+    open_headers: set[str] = set()
+    for note in css.RESOLUTION_NOTES:
+        fp = "data_sheet_header_fallback:" + note.split(" has no header")[0]
+        open_headers.add(fp)
+        _upsert(
+            db, category="data_sheet_header_fallback",
+            title="A Calling Sheet column has lost its header",
+            description=note + " Reports are still going out, but restore the header so MIRA does not have to guess.",
+            severity="warning", entity_type="CallingSheet", entity_id=None,
+            fingerprint=fp, can_auto_fix=False,
+        )
+    _auto_resolve(db, "data_sheet_header_fallback", open_headers, "The header is back in the Calling Sheet")
     return df
 
 
